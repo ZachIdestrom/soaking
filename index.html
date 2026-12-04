@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Soaking</title>
+<meta name="theme-color" content="#1c1529">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Soaking">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+  :root {
+    --bg: #1c1529; --card: #2a2140; --text: #f3ece4; --dim: #a99db8;
+    --warm: #e8b27d; --line: #3b3054;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  body { min-height: 100dvh; padding: env(safe-area-inset-top) 20px calc(env(safe-area-inset-bottom) + 24px);
+    background: radial-gradient(120% 60% at 50% 0%, #3a2a4f 0%, var(--bg) 70%); }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 15px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase;
+    color: var(--dim); text-align: center; margin: 24px 0 28px; }
+
+  .now { text-align: center; }
+  .glow { width: 180px; height: 180px; margin: 0 auto 24px; border-radius: 50%;
+    background: radial-gradient(circle, #f6d2a6 0%, #e8b27d 30%, rgba(232,178,125,0) 70%);
+    opacity: .35; transition: opacity .8s, transform .8s; }
+  .playing .glow { opacity: 1; animation: breathe 6s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.08); } }
+  @media (prefers-reduced-motion: reduce) { .playing .glow { animation: none; } }
+  #title { font-size: 21px; font-weight: 600; min-height: 1.4em; margin: 0 0 18px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  #seek { width: 100%; accent-color: var(--warm); margin: 0; }
+  .times { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim);
+    font-variant-numeric: tabular-nums; margin-top: 4px; }
+
+  .controls { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 32px; }
+  button { background: none; border: 0; color: var(--text); padding: 0; cursor: pointer;
+    display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; }
+  button svg { width: 28px; height: 28px; fill: currentColor; }
+  button:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+  #play { width: 76px; height: 76px; background: var(--text); color: var(--bg); }
+  #play svg { width: 34px; height: 34px; }
+  .toggle { color: var(--dim); position: relative; }
+  .toggle svg { width: 24px; height: 24px; }
+  .toggle[aria-pressed="true"] { color: var(--warm); }
+  .toggle[aria-pressed="true"]::after { content: ""; position: absolute; bottom: 6px;
+    width: 4px; height: 4px; border-radius: 50%; background: var(--warm); }
+
+  ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+  li .name { flex: 1; text-align: left; width: auto; height: auto; border-radius: 0;
+    padding: 16px 4px; font-size: 16px; display: block; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li.current .name { color: var(--warm); font-weight: 600; }
+  li .del { color: var(--dim); width: 44px; height: 44px; font-size: 22px; }
+  .empty { color: var(--dim); text-align: center; padding: 24px 0; }
+
+  .add { display: block; margin: 24px auto 0; text-align: center; background: var(--card);
+    color: var(--text); padding: 14px 22px; border-radius: 14px; font-weight: 600; cursor: pointer; width: fit-content; }
+  .add input { display: none; }
+  #status { text-align: center; color: var(--dim); font-size: 14px; min-height: 1.4em; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main id="app">
+  <h1>Soaking</h1>
+
+  <section class="now">
+    <div class="glow" aria-hidden="true"></div>
+    <p id="title">Add songs to begin</p>
+    <input id="seek" type="range" min="0" max="0" step="1" value="0" aria-label="Seek">
+    <div class="times"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+  </section>
+
+  <div class="controls">
+    <button id="shuffle" class="toggle" aria-pressed="false" aria-label="Shuffle">
+      <svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41ZM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5Zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13Z"/></svg>
+    </button>
+    <button id="prev" aria-label="Previous">
+      <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+    </button>
+    <button id="play" aria-label="Play">
+      <svg viewBox="0 0 24 24"><path id="playIcon" d="M8 5v14l11-7z"/></svg>
+    </button>
+    <button id="next" aria-label="Next">
+      <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+    </button>
+    <button id="loop" class="toggle" aria-pressed="false" aria-label="Loop playlist">
+      <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+    </button>
+  </div>
+
+  <ul id="list"></ul>
+  <p class="empty" id="empty">No songs yet.</p>
+
+  <label class="add">+ Add songs
+    <input id="file" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac" multiple>
+  </label>
+  <p id="status" role="status"></p>
+</main>
+
+<audio id="audio" preload="auto"></audio>
+<script type="module" src="app.js"></script>
+</body>
+</html>

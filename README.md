@@ -1,0 +1,22 @@
+# Soaking
+
+Tiny music player for morning soaking music, so it stays out of Apple Music stats.
+
+Songs are added on the phone and saved inside the app on that device only. Nothing is uploaded anywhere; this repo holds just the code.
+
+## Install on iPhone
+
+1. Open https://zachidestrom.github.io/soaking/ in **Safari**.
+2. Tap **Share → Add to Home Screen**.
+3. Open **Soaking** from the Home Screen, tap **+ Add songs**, pick files from the Files app.
+
+Plays in the background and from the lock screen. Shuffle and Loop are off by default (plays the list once, then stops).
+
+Songs saved in the Home Screen app are separate from ones added in a Safari tab, so add them from the Home Screen app. Deleting the app deletes its songs.
+
+## Dev
+
+```
+python3 -m http.server 8765
+node queue.test.mjs
+```
