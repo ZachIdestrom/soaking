@@ -8,7 +8,7 @@ Songs are added on the phone and saved inside the app on that device only. Nothi
 
 1. Open https://zachidestrom.github.io/soaking/ in **Safari**.
 2. Tap **Share → Add to Home Screen**.
-3. Open **Soaking** from the Home Screen, tap **+ Add songs**, pick files from the Files app.
+3. Open **Soaking Music** from the Home Screen, tap **+ Add songs**, pick files from the Files app.
 
 Tap ••• next to a song to rename or remove it.
 

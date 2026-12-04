@@ -117,8 +117,9 @@ function render() {
 function renderPlaying() {
   const playing = !audio.paused;
   $('app').classList.toggle('playing', playing);
-  $('playIcon').hidden = playing;
-  $('pauseIcon').hidden = !playing;
+  // svg elements ignore .hidden, so set the attribute
+  $('playIcon').toggleAttribute('hidden', playing);
+  $('pauseIcon').toggleAttribute('hidden', !playing);
   $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
 }

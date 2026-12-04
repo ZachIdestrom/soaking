@@ -1,6 +1,6 @@
 {
-  "name": "Soaking",
-  "short_name": "Soaking",
+  "name": "Soaking Music",
+  "short_name": "Soaking Music",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
