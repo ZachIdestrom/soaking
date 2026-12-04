@@ -31,16 +31,39 @@ function tagSize(b) {
 
 const ascii = (b, i, s) => [...s].every((c, k) => b[i + k] === c.charCodeAt(0));
 
-// Returns a fixed Blob, or null when the file needs no change (not MP3, CBR, or
-// already has a Xing/Info/VBRI header).
-export async function fixMp3(blob) {
-  const b = new Uint8Array(await blob.arrayBuffer());
+function firstFrame(b) {
   let i = tagSize(b);
-  while (i < b.length && !(frameAt(b, i) && frameAt(b, i + frameAt(b, i).len))) i++; // first real frame
+  while (i < b.length && !(frameAt(b, i) && frameAt(b, i + frameAt(b, i).len))) i++;
+  return i;
+}
+
+// The first version of this fix built the new file from blob.slice() parts. Safari
+// ignores slice ranges of stored files when saving them to IndexedDB, so it saved
+// [whole song][Xing frame][whole song] (seen on iOS 26; [song from first frame] in
+// the last part is handled too) while reporting the intended size. Given those bytes
+// and the reported size, return the original song bytes, or null.
+export function undoSliceBug(b, size) {
+  if (b.length <= size) return null;
+  for (const n of [b.length - size, b.length - size + firstFrame(b)]) { // candidate original length
+    const f = frameAt(b, n);
+    if (f && ascii(b, n + 4 + f.side, 'Xing')) return b.subarray(0, n);
+  }
+  return null;
+}
+
+// Returns a fixed Blob, or null when the file needs no change (not MP3, CBR, or
+// already has a Xing/Info/VBRI header). With copy, returns a fresh in-memory copy
+// instead of null, so a song saved by the first version stops pointing at old data.
+export async function fixMp3(blob, copy = false) {
+  let b = new Uint8Array(await blob.arrayBuffer());
+  const undone = undoSliceBug(b, blob.size);
+  b = undone || b;
+  const keep = () => (copy || undone ? new Blob([b], { type: blob.type || 'audio/mpeg' }) : null);
+  let i = firstFrame(b);
   const first = frameAt(b, i);
-  if (!first) return null;
+  if (!first) return keep();
   const x = i + 4 + first.side;
-  if (ascii(b, x, 'Xing') || ascii(b, x, 'Info') || ascii(b, i + 36, 'VBRI')) return null;
+  if (ascii(b, x, 'Xing') || ascii(b, x, 'Info') || ascii(b, i + 36, 'VBRI')) return keep();
 
   const start = i, offsets = [];
   let vbr = false;
@@ -54,7 +77,7 @@ export async function fixMp3(blob) {
     offsets.push(i - start);
     i += f.len;
   }
-  if (!vbr || offsets.length < 2) return null; // CBR: iOS's guess is already right
+  if (!vbr || offsets.length < 2) return keep(); // CBR: iOS's guess is already right
   const end = i;
 
   // Build the Xing frame from the first frame's header, picking a bitrate big enough to hold it.
@@ -80,5 +103,6 @@ export async function fixMp3(blob) {
     const at = len + offsets[Math.floor((p / 100) * offsets.length)];
     xing[xo + 16 + p] = Math.min(255, Math.floor((at / total) * 256));
   }
-  return new Blob([blob.slice(0, start), xing, blob.slice(start)], { type: blob.type || 'audio/mpeg' });
+  // in-memory parts only: never blob.slice() a stored file (see undoSliceBug)
+  return new Blob([b.subarray(0, start), xing, b.subarray(start, b.length)], { type: blob.type || 'audio/mpeg' });
 }

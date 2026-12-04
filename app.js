@@ -3,6 +3,10 @@ import { fixMp3 } from './mp3fix.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = $('audio');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE_OUT = 'cubic-bezier(.23, 1, .32, 1)';
+// iOS Safari only applies :active press styles when a touchstart listener exists
+document.addEventListener('touchstart', () => {}, { passive: true });
 
 // ---- storage: songs live in IndexedDB on this device only ----
 const dbReady = new Promise((resolve, reject) => {
@@ -93,14 +97,29 @@ const fmt = (s) => {
 
 function render() {
   const song = current();
-  $('title').textContent = song ? song.name : songs.length ? 'Tap play to begin' : 'Add songs to begin';
+  const title = song ? song.name : songs.length ? 'Tap play to begin' : 'Add songs to begin';
+  if ($('title').textContent !== title) {
+    $('title').textContent = title;
+    $('title').animate(
+      calm.matches ? [{ opacity: 0 }, { opacity: 1 }]
+        : [{ opacity: 0, transform: 'translateY(6px)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }],
+      { duration: 400, easing: EASE_OUT });
+  }
   $('shuffle').setAttribute('aria-pressed', shuffle);
   $('loop').setAttribute('aria-pressed', loop);
   $('empty').hidden = songs.length > 0;
   const list = $('list');
   list.replaceChildren(...songs.map((s, i) => {
     const li = document.createElement('li');
-    if (song && song.id === s.id) li.className = 'current';
+    li.dataset.id = s.id;
+    if (song && song.id === s.id) {
+      li.className = 'current';
+      const eq = document.createElement('span');
+      eq.className = 'eq';
+      eq.setAttribute('aria-hidden', 'true');
+      eq.innerHTML = '<i></i><i></i><i></i>';
+      li.append(eq);
+    }
     const name = document.createElement('button');
     name.className = 'name';
     name.textContent = s.name;
@@ -117,10 +136,8 @@ function render() {
 
 function renderPlaying() {
   const playing = !audio.paused;
-  $('app').classList.toggle('playing', playing);
-  // svg elements ignore .hidden, so set the attribute
-  $('playIcon').toggleAttribute('hidden', playing);
-  $('pauseIcon').toggleAttribute('hidden', !playing);
+  document.body.classList.toggle('playing', playing);
+  $('play').classList.toggle('on', playing);
   $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
 }
@@ -159,7 +176,7 @@ async function addFiles(files) {
     const name = file.name.replace(/\.[^.]+$/, '');
     try {
       const blob = (await fixMp3(file).catch(() => null)) || file;
-      await tx('readwrite', (s) => s.add({ name, blob, checked: true }));
+      await tx('readwrite', (s) => s.add({ name, blob, fix: 2 }));
       added++;
     } catch (e) {
       status.textContent = `Couldn't save ${file.name} (phone storage full?)`;
@@ -177,10 +194,21 @@ function openSheet(song) {
   $('sheetTitle').textContent = song.name;
   $('sheet').showModal();
 }
-$('sheetCancel').onclick = () => $('sheet').close();
-$('sheet').onclick = (e) => { if (e.target === $('sheet')) $('sheet').close(); }; // tap outside
-$('sheetRename').onclick = () => { $('sheet').close(); renameSong(sheetSong); };
-$('sheetDel').onclick = () => { $('sheet').close(); removeSong(sheetSong); };
+// slide the sheet away, then run the follow-up (prompt/confirm block, so wait for the animation)
+function closeSheet(then) {
+  const d = $('sheet');
+  if (!d.open || d.classList.contains('closing')) return;
+  d.classList.add('closing');
+  d.addEventListener('animationend', () => {
+    d.classList.remove('closing');
+    d.close();
+    then?.();
+  }, { once: true });
+}
+$('sheetCancel').onclick = () => closeSheet();
+$('sheet').onclick = (e) => { if (e.target === $('sheet')) closeSheet(); }; // tap outside
+$('sheetRename').onclick = () => closeSheet(() => renameSong(sheetSong));
+$('sheetDel').onclick = () => closeSheet(() => removeSong(sheetSong));
 
 async function renameSong(song) {
   const name = prompt('Song name', song.name)?.trim();
@@ -193,18 +221,26 @@ async function renameSong(song) {
 async function removeSong(song) {
   if (!confirm(`Remove "${song.name}" from this app?`)) return;
   const wasCurrent = current()?.id === song.id;
+  const row = document.querySelector(`li[data-id="${song.id}"]`);
+  await row?.animate([{ opacity: 1 }, { opacity: 0, transform: calm.matches ? 'none' : 'translateX(-24px)' }],
+    { duration: 220, easing: EASE_OUT, fill: 'forwards' }).finished;
   await tx('readwrite', (s) => s.delete(song.id));
   if (wasCurrent) stop();
   await reloadSongs();
 }
 
-// One-time repair of songs saved before the MP3 length fix existed.
+// One-time repair of songs saved before the current MP3 fix (fix: 2). Also undoes
+// songs doubled by the first version (see undoSliceBug). Songs that need no change
+// are only remembered in localStorage, never re-saved.
 async function repairOld() {
-  const todo = songs.filter((s) => !s.checked);
+  const ok = new Set(JSON.parse(localStorage.getItem('fix2') || '[]'));
+  const todo = songs.filter((s) => s.fix !== 2 && !ok.has(s.id));
   for (const [n, song] of todo.entries()) {
     $('status').textContent = `Fixing song lengths… ${n + 1}/${todo.length}`;
-    const fixed = await fixMp3(song.blob).catch(() => null);
-    await tx('readwrite', (s) => s.put({ ...song, blob: fixed || song.blob, checked: true }));
+    // song.checked = touched by the first version: always re-save it as one clean copy
+    const fixed = await fixMp3(song.blob, !!song.checked).catch(() => null);
+    if (fixed) await tx('readwrite', (s) => s.put({ ...song, blob: fixed, fix: 2 }));
+    else { ok.add(song.id); localStorage.setItem('fix2', JSON.stringify([...ok])); }
   }
   if (todo.length) { $('status').textContent = ''; await reloadSongs(); }
 }
