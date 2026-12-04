@@ -1,5 +1,6 @@
 import { buildOrder, nextPos } from './queue.js';
 import { fixMp3 } from './mp3fix.js';
+import { fixMp4 } from './mp4fix.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = $('audio');
@@ -168,6 +169,9 @@ function updatePositionState() {
 }
 
 // ---- songs ----
+// make a file seekable on iPhone; null = already fine
+const fixSong = async (blob, copy) => (await fixMp4(blob).catch(() => null)) || fixMp3(blob, copy);
+
 async function addFiles(files) {
   const status = $('status');
   let added = 0;
@@ -175,8 +179,8 @@ async function addFiles(files) {
     status.textContent = `Adding ${file.name}…`;
     const name = file.name.replace(/\.[^.]+$/, '');
     try {
-      const blob = (await fixMp3(file).catch(() => null)) || file;
-      await tx('readwrite', (s) => s.add({ name, blob, fix: 2 }));
+      const blob = (await fixSong(file).catch(() => null)) || file;
+      await tx('readwrite', (s) => s.add({ name, blob, fix: 3 }));
       added++;
     } catch (e) {
       status.textContent = `Couldn't save ${file.name} (phone storage full?)`;
@@ -229,18 +233,18 @@ async function removeSong(song) {
   await reloadSongs();
 }
 
-// One-time repair of songs saved before the current MP3 fix (fix: 2). Also undoes
+// One-time repair of songs saved before the current fixes (fix: 3). Also undoes
 // songs doubled by the first version (see undoSliceBug). Songs that need no change
 // are only remembered in localStorage, never re-saved.
 async function repairOld() {
-  const ok = new Set(JSON.parse(localStorage.getItem('fix2') || '[]'));
-  const todo = songs.filter((s) => s.fix !== 2 && !ok.has(s.id));
+  const ok = new Set(JSON.parse(localStorage.getItem('fix3') || '[]'));
+  const todo = songs.filter((s) => s.fix !== 3 && !ok.has(s.id));
   for (const [n, song] of todo.entries()) {
-    $('status').textContent = `Fixing song lengths… ${n + 1}/${todo.length}`;
+    $('status').textContent = `Preparing songs… ${n + 1}/${todo.length}`;
     // song.checked = touched by the first version: always re-save it as one clean copy
-    const fixed = await fixMp3(song.blob, !!song.checked).catch(() => null);
-    if (fixed) await tx('readwrite', (s) => s.put({ ...song, blob: fixed, fix: 2 }));
-    else { ok.add(song.id); localStorage.setItem('fix2', JSON.stringify([...ok])); }
+    const fixed = await fixSong(song.blob, !!song.checked).catch(() => null);
+    if (fixed) await tx('readwrite', (s) => s.put({ ...song, blob: fixed, fix: 3 }));
+    else { ok.add(song.id); localStorage.setItem('fix3', JSON.stringify([...ok])); }
   }
   if (todo.length) { $('status').textContent = ''; await reloadSongs(); }
 }

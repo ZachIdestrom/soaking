@@ -22,4 +22,5 @@ Songs saved in the Home Screen app are separate from ones added in a Safari tab,
 python3 -m http.server 8765
 node queue.test.mjs
 node mp3fix.test.mjs   # needs ffmpeg
+node mp4fix.test.mjs   # needs ffmpeg
 ```
