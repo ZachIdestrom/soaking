@@ -2,8 +2,6 @@ import { buildOrder, nextPos } from './queue.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = $('audio');
-const PLAY = 'M8 5v14l11-7z';
-const PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z';
 
 // ---- storage: songs live in IndexedDB on this device only ----
 const dbReady = new Promise((resolve, reject) => {
@@ -42,12 +40,15 @@ function load(p, autoplay = true) {
   audio.load();
   if (song && autoplay) audio.play().catch(() => {});
   render();
-  if ('mediaSession' in navigator && song) {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: song.name, artist: 'Soaking',
-      artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }],
-    });
-  }
+  setMeta(song);
+}
+
+function setMeta(song) {
+  if (!('mediaSession' in navigator) || !song) return;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: song.name, artist: 'Soaking Music',
+    artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }],
+  });
 }
 
 function playIndex(i) {
@@ -103,12 +104,12 @@ function render() {
     name.className = 'name';
     name.textContent = s.name;
     name.onclick = () => playIndex(i);
-    const del = document.createElement('button');
-    del.className = 'del';
-    del.textContent = '×';
-    del.setAttribute('aria-label', `Remove ${s.name}`);
-    del.onclick = () => removeSong(s);
-    li.append(name, del);
+    const more = document.createElement('button');
+    more.className = 'more';
+    more.innerHTML = '<svg viewBox="0 0 24 24" class="fill"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+    more.setAttribute('aria-label', `Options for ${s.name}`);
+    more.onclick = () => openSheet(s);
+    li.append(name, more);
     return li;
   }));
 }
@@ -116,12 +117,17 @@ function render() {
 function renderPlaying() {
   const playing = !audio.paused;
   $('app').classList.toggle('playing', playing);
-  $('playIcon').setAttribute('d', playing ? PAUSE : PLAY);
+  $('playIcon').hidden = playing;
+  $('pauseIcon').hidden = !playing;
   $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
 }
 
 let seeking = false;
+const fillSeek = () => {
+  const max = +$('seek').max;
+  $('seek').style.setProperty('--p', max ? `${(+$('seek').value / max) * 100}%` : '0%');
+};
 function renderTime() {
   $('cur').textContent = fmt(audio.currentTime);
   $('dur').textContent = fmt(audio.duration);
@@ -129,6 +135,7 @@ function renderTime() {
     $('seek').max = isFinite(audio.duration) ? Math.floor(audio.duration) : 0;
     $('seek').value = Math.floor(audio.currentTime);
   }
+  fillSeek();
 }
 
 function updatePositionState() {
@@ -158,6 +165,26 @@ async function addFiles(files) {
   }
   status.textContent = added ? `Added ${added} song${added > 1 ? 's' : ''}.` : '';
   await reloadSongs();
+}
+
+// ---- song options sheet ----
+let sheetSong = null;
+function openSheet(song) {
+  sheetSong = song;
+  $('sheetTitle').textContent = song.name;
+  $('sheet').showModal();
+}
+$('sheetCancel').onclick = () => $('sheet').close();
+$('sheet').onclick = (e) => { if (e.target === $('sheet')) $('sheet').close(); }; // tap outside
+$('sheetRename').onclick = () => { $('sheet').close(); renameSong(sheetSong); };
+$('sheetDel').onclick = () => { $('sheet').close(); removeSong(sheetSong); };
+
+async function renameSong(song) {
+  const name = prompt('Song name', song.name)?.trim();
+  if (!name || name === song.name) return;
+  await tx('readwrite', (s) => s.put({ ...song, name }));
+  await reloadSongs();
+  if (current()?.id === song.id) setMeta(current());
 }
 
 async function removeSong(song) {
@@ -195,7 +222,7 @@ $('loop').onclick = () => {
   render();
 };
 $('file').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
-$('seek').oninput = () => { seeking = true; $('cur').textContent = fmt(+$('seek').value); };
+$('seek').oninput = () => { seeking = true; $('cur').textContent = fmt(+$('seek').value); fillSeek(); };
 $('seek').onchange = () => { audio.currentTime = +$('seek').value; seeking = false; };
 
 audio.addEventListener('play', renderPlaying);

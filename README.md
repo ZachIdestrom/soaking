@@ -10,6 +10,8 @@ Songs are added on the phone and saved inside the app on that device only. Nothi
 2. Tap **Share → Add to Home Screen**.
 3. Open **Soaking** from the Home Screen, tap **+ Add songs**, pick files from the Files app.
 
+Tap ••• next to a song to rename or remove it.
+
 Plays in the background and from the lock screen. Shuffle and Loop are off by default (plays the list once, then stops).
 
 Songs saved in the Home Screen app are separate from ones added in a Safari tab, so add them from the Home Screen app. Deleting the app deletes its songs.
