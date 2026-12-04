@@ -42,10 +42,12 @@
   h1 { font: 600 15px/1 ui-rounded, -apple-system, sans-serif; letter-spacing: .02em;
     color: var(--dim); text-align: center; margin: 22px 0 26px; }
 
-  .art { display: block; width: min(76vw, 320px); aspect-ratio: 1; margin: 0 auto 30px;
-    border-radius: 22px; box-shadow: 0 24px 60px rgba(0, 0, 0, .5);
-    transform: scale(.84); transition: transform .7s var(--ease), box-shadow .7s var(--ease); }
-  .playing .art { transform: scale(1); box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+  /* soft glowing orb: dim when paused, slowly breathes while playing */
+  .orb { width: min(66vw, 260px); aspect-ratio: 1; margin: 8px auto 30px; border-radius: 50%;
+    background: radial-gradient(circle, #eef5ff 0%, #a9ccff 16%, rgba(90, 150, 255, .5) 38%, rgba(40, 90, 220, 0) 70%);
+    opacity: .4; transform: scale(.9); transition: opacity 1.2s var(--ease), transform 1.2s var(--ease); }
+  .playing .orb { opacity: 1; transform: scale(1); animation: breathe 7s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.08); } }
 
   #title { font-size: 21px; font-weight: 600; letter-spacing: -.01em; min-height: 1.4em; margin: 0 0 18px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -116,8 +118,7 @@
   #sheetCancel { font-weight: 600; }
 
   @media (prefers-reduced-motion: reduce) {
-    .bg, dialog[open] { animation: none; }
-    .art { transition: none; }
+    .bg, dialog[open], .playing .orb { animation: none; }
   }
 </style>
 </head>
@@ -127,7 +128,7 @@
   <h1>Soaking Music</h1>
 
   <section class="now">
-    <img class="art" src="art.svg" alt="">
+    <div class="orb" aria-hidden="true"></div>
     <p id="title">Add songs to begin</p>
     <input id="seek" type="range" min="0" max="0" step="1" value="0" aria-label="Seek">
     <div class="times"><span id="cur">0:00</span><span id="dur">0:00</span></div>

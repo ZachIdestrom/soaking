@@ -1,4 +1,5 @@
 import { buildOrder, nextPos } from './queue.js';
+import { fixMp3 } from './mp3fix.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = $('audio');
@@ -157,7 +158,8 @@ async function addFiles(files) {
     status.textContent = `Adding ${file.name}…`;
     const name = file.name.replace(/\.[^.]+$/, '');
     try {
-      await tx('readwrite', (s) => s.add({ name, blob: file }));
+      const blob = (await fixMp3(file).catch(() => null)) || file;
+      await tx('readwrite', (s) => s.add({ name, blob, checked: true }));
       added++;
     } catch (e) {
       status.textContent = `Couldn't save ${file.name} (phone storage full?)`;
@@ -194,6 +196,17 @@ async function removeSong(song) {
   await tx('readwrite', (s) => s.delete(song.id));
   if (wasCurrent) stop();
   await reloadSongs();
+}
+
+// One-time repair of songs saved before the MP3 length fix existed.
+async function repairOld() {
+  const todo = songs.filter((s) => !s.checked);
+  for (const [n, song] of todo.entries()) {
+    $('status').textContent = `Fixing song lengths… ${n + 1}/${todo.length}`;
+    const fixed = await fixMp3(song.blob).catch(() => null);
+    await tx('readwrite', (s) => s.put({ ...song, blob: fixed || song.blob, checked: true }));
+  }
+  if (todo.length) { $('status').textContent = ''; await reloadSongs(); }
 }
 
 async function reloadSongs() {
@@ -247,5 +260,5 @@ if ('mediaSession' in navigator) {
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
-reloadSongs();
+reloadSongs().then(repairOld);
 renderPlaying();
