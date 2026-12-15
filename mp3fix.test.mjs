@@ -46,6 +46,8 @@ assert.ok(same(new Uint8Array(await refixed.arrayBuffer()), good), 'doubled song
 assert.ok(same(new Uint8Array(await (await fixMp3(fixed, true)).arrayBuffer()), good), 'copy mode returns the same bytes');
 const cbr = make('cbr2.mp3', '-b:a 128k');
 assert.equal((await fixMp3(cbr, true)).size, cbr.size, 'copy mode copies files that need no fix');
+// MP3-looking bytes deep inside another format (an M4A, say) are left alone
+assert.equal(await fixMp3(new Blob([new Uint8Array(8192), orig])), null, 'never "fixes" a non-MP3 file');
 // decodes cleanly end to end
 execSync(`ffmpeg -v error -xerror -i "${join(dir, 'out.mp3')}" -f null -`);
 console.log('ok, fixed duration', d);

@@ -61,7 +61,9 @@ export async function fixMp3(blob, copy = false) {
   const keep = () => (copy || undone ? new Blob([b], { type: blob.type || 'audio/mpeg' }) : null);
   let i = firstFrame(b);
   const first = frameAt(b, i);
-  if (!first) return keep();
+  // Real MP3s start right after the ID3 tag. Bytes that only look like MP3 frames deep
+  // inside another format (M4A, WAV…) must never be "fixed": that corrupts the file.
+  if (!first || i - tagSize(b) > 4096) return keep();
   const x = i + 4 + first.side;
   if (ascii(b, x, 'Xing') || ascii(b, x, 'Info') || ascii(b, i + 36, 'VBRI')) return keep();
 
