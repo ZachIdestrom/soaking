@@ -196,6 +196,7 @@ let sheetSong = null;
 function openSheet(song) {
   sheetSong = song;
   $('sheetTitle').textContent = song.name;
+  $('sheetDel').textContent = 'Remove';
   $('sheet').showModal();
 }
 // slide the sheet away, then run the follow-up (prompt/confirm block, so wait for the animation)
@@ -211,11 +212,22 @@ function closeSheet(then) {
 }
 $('sheetCancel').onclick = () => closeSheet();
 $('sheet').onclick = (e) => { if (e.target === $('sheet')) closeSheet(); }; // tap outside
-$('sheetRename').onclick = () => closeSheet(() => renameSong(sheetSong));
-$('sheetDel').onclick = () => closeSheet(() => removeSong(sheetSong));
+// No prompt()/confirm(): on iPhone the system prompt silenced a playing song until the app was restarted.
+$('sheetRename').onclick = () => { // opened inside the tap, so the keyboard comes up
+  $('sheet').close();
+  $('renameInput').value = sheetSong.name;
+  $('rename').showModal();
+  $('renameInput').select();
+};
+$('renameCancel').onclick = () => $('rename').close();
+$('rename').onclick = (e) => { if (e.target === $('rename')) $('rename').close(); }; // tap outside
+$('renameForm').onsubmit = () => renameSong(sheetSong, $('renameInput').value.trim()); // method=dialog closes the box
+$('sheetDel').onclick = () => { // second tap confirms
+  if ($('sheetDel').textContent === 'Remove') $('sheetDel').textContent = 'Tap again to remove';
+  else closeSheet(() => removeSong(sheetSong));
+};
 
-async function renameSong(song) {
-  const name = prompt('Song name', song.name)?.trim();
+async function renameSong(song, name) {
   if (!name || name === song.name) return;
   await tx('readwrite', (s) => s.put({ ...song, name }));
   await reloadSongs();
@@ -223,7 +235,6 @@ async function renameSong(song) {
 }
 
 async function removeSong(song) {
-  if (!confirm(`Remove "${song.name}" from this app?`)) return;
   const wasCurrent = current()?.id === song.id;
   const row = document.querySelector(`li[data-id="${song.id}"]`);
   await row?.animate([{ opacity: 1 }, { opacity: 0, transform: calm.matches ? 'none' : 'translateX(-24px)' }],
@@ -281,6 +292,8 @@ $('seek').onchange = () => { audio.currentTime = +$('seek').value; seeking = fal
 
 audio.addEventListener('play', renderPlaying);
 audio.addEventListener('pause', renderPlaying);
+// stop() unloads the song right after pausing, which drops the 'pause' event; 'emptied' still fires
+audio.addEventListener('emptied', () => { renderPlaying(); renderTime(); });
 audio.addEventListener('ended', () => next(false));
 audio.addEventListener('timeupdate', renderTime);
 audio.addEventListener('loadedmetadata', () => { renderTime(); updatePositionState(); });

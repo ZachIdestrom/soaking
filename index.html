@@ -156,6 +156,15 @@
   .group button:focus-visible { outline: none; background: rgba(255, 255, 255, .06); }
   #sheetDel { color: #ff6b62; }
   #sheetCancel { font-weight: 600; }
+  /* rename box: in-app (a system prompt() silences playing audio on iPhone) and high up, clear of the keyboard */
+  #rename { margin: 16vh auto auto; }
+  #rename[open] { animation: pop .25s var(--ease-out); }
+  @keyframes pop { from { opacity: 0; transform: scale(.95); } }
+  #rename input { display: block; box-sizing: border-box; width: calc(100% - 32px); margin: 14px 16px; padding: 11px 12px;
+    border: 0; border-radius: 10px; background: rgba(255, 255, 255, .1); color: var(--text); font: inherit; font-size: 17px; }
+  #rename .row { display: flex; border-top: 1px solid var(--line); }
+  #rename .row button { flex: 1; }
+  #rename .row button + button { border-top: 0; border-left: 1px solid var(--line); font-weight: 600; }
 
   @media (prefers-reduced-motion: reduce) {
     .bg, .orb::before, .orb::after, .eq i { animation: none; }
@@ -163,6 +172,7 @@
     .orb, #seek, button, .add { transition-property: opacity, color, background-color; }
     dialog[open], dialog.closing { animation-name: fade; }
     dialog.closing { animation-direction: reverse; }
+    #rename[open] { animation-name: fade; }
   }
 </style>
 </head>
@@ -215,6 +225,14 @@
     <button id="sheetDel">Remove</button>
   </div>
   <div class="group"><button id="sheetCancel">Cancel</button></div>
+</dialog>
+
+<dialog id="rename">
+  <form id="renameForm" method="dialog" class="group">
+    <p>Song name</p>
+    <input id="renameInput" aria-label="Song name" autocomplete="off" autocapitalize="words" enterkeyhint="done">
+    <div class="row"><button type="button" id="renameCancel">Cancel</button><button>Save</button></div>
+  </form>
 </dialog>
 
 <audio id="audio" preload="auto"></audio>
