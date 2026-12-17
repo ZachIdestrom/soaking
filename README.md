@@ -12,6 +12,8 @@ Songs are added on the phone and saved inside the app on that device only. Nothi
 
 Tap ••• next to a song to rename or remove it.
 
+Tap **Match my weather** once to let the background follow the sky outside: sparkles when clear, rain streaks, snowflakes. Your position is rounded to about 10 km, kept on the phone, and only that rounded position is sent to [open-meteo.com](https://open-meteo.com) for the current conditions.
+
 Plays in the background and from the lock screen. Shuffle and Loop are off by default (plays the list once, then stops).
 
 Songs saved in the Home Screen app are separate from ones added in a Safari tab, so add them from the Home Screen app. Deleting the app deletes its songs.
@@ -23,4 +25,5 @@ python3 -m http.server 8765
 node queue.test.mjs
 node mp3fix.test.mjs   # needs ffmpeg
 node mp4fix.test.mjs   # needs ffmpeg
+node weather.test.mjs
 ```

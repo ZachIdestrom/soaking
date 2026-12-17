@@ -1,6 +1,7 @@
 import { buildOrder, nextPos } from './queue.js';
 import { fixMp3 } from './mp3fix.js';
 import { fixMp4 } from './mp4fix.js';
+import { startWeather } from './weather.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = $('audio');
@@ -314,4 +315,5 @@ navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
 reloadSongs().then(repairOld);
+startWeather();
 renderPlaying();
