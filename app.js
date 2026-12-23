@@ -108,22 +108,27 @@ const togglePlay = () => (audio.paused ? play() : pause());
 // iPhone freezes a silent web app after about 30 s in the background, and the lock-screen play
 // button then goes to the Music app. Looping silence keeps this app awake until play is pressed.
 // It also covers the gap between songs, where iPhone can refuse to start the next one.
+// The clip outlasts AWAKE: when a player loops, iPhone puts that player's time on the lock screen.
+const AWAKE = 30 * 60; // seconds; then let the phone sleep, the place in the song is saved
 const hush = new Audio(URL.createObjectURL(silentWav()));
 hush.loop = true;
 let awakeUntil = 0;
 function stayAwake() {
-  awakeUntil = Date.now() + 30 * 60e3; // then let the phone sleep; the place in the song is saved
+  awakeUntil = Date.now() + AWAKE * 1000;
   if (hush.paused) hush.play().catch(() => {});
 }
-hush.addEventListener('timeupdate', () => { if (Date.now() > awakeUntil) hush.pause(); });
+hush.addEventListener('timeupdate', () => {
+  if (Date.now() > awakeUntil) hush.pause();
+  updatePositionState(); // a hiccup, such as the screen turning off, does the same: put the song's time back
+});
 
-function silentWav(rate = 8000, seconds = 10) { // 8-bit mono, where 128 is silence
-  const n = rate * seconds, bytes = new Uint8Array(44 + n).fill(128), v = new DataView(bytes.buffer);
+function silentWav(rate = 8000, minutes = AWAKE / 60 + 1) { // 8-bit mono, where 128 is silence
+  const n = rate * 60 * minutes, head = new Uint8Array(44), v = new DataView(head.buffer);
   const text = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
   text(0, 'RIFF'); v.setUint32(4, 36 + n, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true);
   v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true);
   v.setUint16(32, 1, true); v.setUint16(34, 8, true); text(36, 'data'); v.setUint32(40, n, true);
-  return new Blob([bytes], { type: 'audio/wav' });
+  return new Blob([head, ...Array(minutes).fill(new Uint8Array(rate * 60).fill(128))], { type: 'audio/wav' });
 }
 
 // ---- remember the song and the place in it, in case iPhone closes the app ----
