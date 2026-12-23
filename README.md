@@ -12,6 +12,8 @@ Songs are added on the phone and saved inside the app on that device only. Nothi
 
 Tap ••• next to a song to rename or remove it.
 
+Paused, it stays ready on the lock screen for 30 minutes (it loops silence, since iPhone freezes silent web apps). It reopens on the same song at the same spot.
+
 Tap **Match my weather** once to let the background follow the sky outside: sparkles when clear, rain streaks, snowflakes. Your position is rounded to about 10 km, kept on the phone, and only that rounded position is sent to [open-meteo.com](https://open-meteo.com) for the current conditions.
 
 Plays in the background and from the lock screen. Shuffle and Loop are off by default (plays the list once, then stops).

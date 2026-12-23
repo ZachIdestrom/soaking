@@ -1,5 +1,5 @@
 // Network first so updates show up; cached copy when offline.
-const CACHE = 'soaking-v10';
+const CACHE = 'soaking-v11';
 const SHELL = ['./', 'index.html', 'app.js', 'queue.js', 'mp3fix.js', 'mp4fix.js', 'weather.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

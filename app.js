@@ -35,17 +35,20 @@ let pos = -1;            // position in order, -1 = nothing loaded
 let shuffle = localStorage.getItem('shuffle') === '1';
 let loop = localStorage.getItem('loop') === '1';
 let url = null;
+let resumeAt = 0;        // where to start once the song's length is known (reopening the app)
 
 const current = () => (pos >= 0 ? songs[order[pos]] : null);
 
-function load(p, autoplay = true) {
+function load(p, autoplay = true, at = 0) {
   pos = p;
+  resumeAt = at;
+  savedAt = 0; // save the new song's place right away
   const song = current();
   if (url) URL.revokeObjectURL(url);
   url = song ? URL.createObjectURL(song.blob) : null;
   if (url) audio.src = url; else audio.removeAttribute('src');
   audio.load();
-  if (song && autoplay) audio.play().catch(() => {});
+  if (song && autoplay) start();
   render();
   setMeta(song);
 }
@@ -65,7 +68,9 @@ function playIndex(i) {
 
 function stop() {
   audio.pause();
+  hush.pause();
   load(-1, false);
+  localStorage.removeItem('last');
 }
 
 function next(manual) {
@@ -83,10 +88,57 @@ function prev() {
   load(pos - 1);
 }
 
-function togglePlay() {
+function start() {
+  stayAwake(); // inside the tap: iPhone only lets a player start by itself later if a tap started it once
+  audio.play().catch(() => {});
+}
+function play() {
   if (!songs.length) return;
   if (pos === -1) return playIndex(0);
-  audio.paused ? audio.play().catch(() => {}) : audio.pause();
+  start();
+}
+function pause() {
+  if (audio.paused) return;
+  stayAwake(); // before pausing, so there is never a moment without sound
+  audio.pause();
+}
+const togglePlay = () => (audio.paused ? play() : pause());
+
+// ---- staying in charge while paused ----
+// iPhone freezes a silent web app after about 30 s in the background, and the lock-screen play
+// button then goes to the Music app. Looping silence keeps this app awake until play is pressed.
+// It also covers the gap between songs, where iPhone can refuse to start the next one.
+const hush = new Audio(URL.createObjectURL(silentWav()));
+hush.loop = true;
+let awakeUntil = 0;
+function stayAwake() {
+  awakeUntil = Date.now() + 30 * 60e3; // then let the phone sleep; the place in the song is saved
+  if (hush.paused) hush.play().catch(() => {});
+}
+hush.addEventListener('timeupdate', () => { if (Date.now() > awakeUntil) hush.pause(); });
+
+function silentWav(rate = 8000, seconds = 10) { // 8-bit mono, where 128 is silence
+  const n = rate * seconds, bytes = new Uint8Array(44 + n).fill(128), v = new DataView(bytes.buffer);
+  const text = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); v.setUint32(4, 36 + n, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); text(36, 'data'); v.setUint32(40, n, true);
+  return new Blob([bytes], { type: 'audio/wav' });
+}
+
+// ---- remember the song and the place in it, in case iPhone closes the app ----
+let savedAt = 0;
+function savePlace() {
+  if (!current() || resumeAt) return; // resumeAt: not moved to the saved place yet
+  savedAt = Date.now();
+  localStorage.setItem('last', JSON.stringify({ id: current().id, t: audio.currentTime }));
+}
+function restorePlace() {
+  const last = JSON.parse(localStorage.getItem('last') || 'null');
+  const i = songs.findIndex((s) => s.id === last?.id);
+  if (i === -1) return;
+  order = buildOrder(songs.length, shuffle, i);
+  load(order.indexOf(i), false, last.t);
 }
 
 // ---- UI ----
@@ -125,7 +177,7 @@ function render() {
     const name = document.createElement('button');
     name.className = 'name';
     name.textContent = s.name;
-    name.onclick = () => playIndex(i);
+    name.onclick = () => (song?.id === s.id ? togglePlay() : playIndex(i)); // never lose the place in a long song
     const more = document.createElement('button');
     more.className = 'more';
     more.innerHTML = '<svg viewBox="0 0 24 24" class="fill"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
@@ -150,11 +202,12 @@ const fillSeek = () => {
   $('seek').style.setProperty('--p', max ? `${(+$('seek').value / max) * 100}%` : '0%');
 };
 function renderTime() {
-  $('cur').textContent = fmt(audio.currentTime);
+  const now = resumeAt || audio.currentTime;
+  $('cur').textContent = fmt(now);
   $('dur').textContent = fmt(audio.duration);
   if (!seeking) {
     $('seek').max = isFinite(audio.duration) ? Math.floor(audio.duration) : 0;
-    $('seek').value = Math.floor(audio.currentTime);
+    $('seek').value = Math.floor(now);
   }
   fillSeek();
 }
@@ -200,7 +253,7 @@ function openSheet(song) {
   $('sheetDel').textContent = 'Remove';
   $('sheet').showModal();
 }
-// slide the sheet away, then run the follow-up (prompt/confirm block, so wait for the animation)
+// slide the sheet away, then run the follow-up
 function closeSheet(then) {
   const d = $('sheet');
   if (!d.open || d.classList.contains('closing')) return;
@@ -292,28 +345,39 @@ $('seek').oninput = () => { seeking = true; $('cur').textContent = fmt(+$('seek'
 $('seek').onchange = () => { audio.currentTime = +$('seek').value; seeking = false; };
 
 audio.addEventListener('play', renderPlaying);
-audio.addEventListener('pause', renderPlaying);
+audio.addEventListener('playing', () => { hush.pause(); setLockScreenButtons(); updatePositionState(); });
+audio.addEventListener('pause', () => { renderPlaying(); updatePositionState(); savePlace(); });
 // stop() unloads the song right after pausing, which drops the 'pause' event; 'emptied' still fires
 audio.addEventListener('emptied', () => { renderPlaying(); renderTime(); });
 audio.addEventListener('ended', () => next(false));
-audio.addEventListener('timeupdate', renderTime);
-audio.addEventListener('loadedmetadata', () => { renderTime(); updatePositionState(); });
-audio.addEventListener('seeked', updatePositionState);
+audio.addEventListener('timeupdate', () => {
+  renderTime();
+  if (Date.now() - savedAt > 5000) savePlace();
+  if (!audio.paused && audio.duration - audio.currentTime < 3) stayAwake(); // bridge to the next song
+});
+audio.addEventListener('loadedmetadata', () => {
+  if (resumeAt) { audio.currentTime = resumeAt; resumeAt = 0; }
+  renderTime(); updatePositionState();
+});
+audio.addEventListener('seeked', () => { updatePositionState(); savePlace(); });
 
-if ('mediaSession' in navigator) {
-  const ms = navigator.mediaSession;
-  const set = (a, fn) => { try { ms.setActionHandler(a, fn); } catch {} };
-  set('play', () => togglePlay());
-  set('pause', () => audio.pause());
+// Set again each time a song starts: iPhone ignores buttons registered before anything has played.
+function setLockScreenButtons() {
+  if (!('mediaSession' in navigator)) return;
+  const set = (a, fn) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch {} };
+  set('play', play);
+  set('pause', pause);
   set('nexttrack', () => next(true));
-  set('previoustrack', () => prev());
+  set('previoustrack', prev);
   set('seekto', (d) => { audio.currentTime = d.seekTime; });
 }
+setLockScreenButtons();
+if (navigator.audioSession) navigator.audioSession.type = 'playback'; // tell iPhone this is a music player
 
 // ask the browser not to evict saved songs
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
-reloadSongs().then(repairOld);
+reloadSongs().then(restorePlace).then(repairOld);
 startWeather();
 renderPlaying();
